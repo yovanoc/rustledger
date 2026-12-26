@@ -181,7 +181,10 @@ it is metadata on the transaction:
   `time: "2024-01-15T09:31:07+01:00"`. Keep that offset rather than converting
   to UTC, so the wall-clock time on the statement or receipt survives.
 - `end_time` is optional and takes the same form, for a span.
-- The entry's date is normally the date part of `time`.
+- The entry's date is normally the date part of `time`. An importer with a
+  `time_zone` dates the entry in that zone instead: a `2024-01-15T23:30:00Z`
+  cell is a 16 January entry in Berlin, while `time` keeps the source's offset
+  and reads the 15th.
 - An entry dated by something else, such as the bank's posting date, is the
   exception. There `time` can fall on an earlier day than the entry date.
 
@@ -196,8 +199,10 @@ A ledger may already use `time:` for something else, such as `time: "09:31"` or
 free text. That stays legal. Tooling that follows this convention ignores a
 `time` value that is not RFC 3339 and treats it as not set.
 
-This is a convention for how the metadata is written. rledger's importers do not
-yet write `time` or `end_time`, and no lint checks them.
+This is a convention for how the metadata is written. The CSV importer writes
+`time` from a date column that carries a time of day: see
+[Time of day](../commands/extract.md#time-of-day) in the `extract` docs. No
+importer writes `end_time` yet.
 
 ### Transaction ids
 

@@ -1149,66 +1149,18 @@ fn omitted_or_kept(date: Date, time: std::result::Result<String, String>) -> Sta
 
 /// A strict RFC 3339 date-time with an offset, kept exactly as written.
 ///
-/// `jiff` also reads forms RFC 3339 does not (no seconds, a `[zone]`
-/// annotation such as RFC 9557's `[America/New_York]`, comma fractions,
-/// `+0100`, `+01`, compact dates), and a leap second `:60` it clamps to
-/// `:59`. So the shape is checked first, on bytes, and `jiff` then judges the
-/// date, time and instant; the source text is what is kept.
+/// Read with [`rustledger_core::parse_rfc3339_instant`], the one reading of
+/// the `time` convention (stricter than `jiff` alone). The source text is
+/// what is kept, so a leap second keeps its `:60` while its instant, and so
+/// the date in `zone`, is that of `:59`.
 fn rfc3339_stamp(text: &str, zone: Option<&TimeZone>) -> Result<Stamp> {
-    anyhow::ensure!(
-        is_rfc3339_shape(text),
-        "not an RFC 3339 date-time with an offset (`2024-01-15T09:31:07+01:00`)"
-    );
+    let instant = rustledger_core::parse_rfc3339_instant(text)?;
+    // Accepted, so the first ten bytes are an ASCII date.
     let written: Date = text[..10].parse()?;
-    let instant: jiff::Timestamp = text.parse()?;
     Ok(Stamp {
         date: zone.map_or(written, |z| z.to_datetime(instant).date()),
         time: Time::Kept(text.to_string()),
     })
-}
-
-/// `YYYY-MM-DD`, `T` or `t`, `hh:mm:ss`, an optional `.` and digits, then
-/// `Z`, `z` or `±hh:mm` (hours up to 23).
-fn is_rfc3339_shape(value: &str) -> bool {
-    let b = value.as_bytes();
-    let digits =
-        |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
-    let at = |i: usize, c: &[u8]| b.get(i).is_some_and(|x| c.contains(x));
-    if !(digits(0..4)
-        && at(4, b"-")
-        && digits(5..7)
-        && at(7, b"-")
-        && digits(8..10)
-        && at(10, b"Tt")
-        && digits(11..13)
-        && at(13, b":")
-        && digits(14..16)
-        && at(16, b":")
-        && digits(17..19))
-    {
-        return false;
-    }
-    let mut i = 19;
-    if at(i, b".") {
-        i += 1;
-        let start = i;
-        while digits(i..i + 1) {
-            i += 1;
-        }
-        if i == start {
-            return false;
-        }
-    }
-    match b.get(i..) {
-        Some(b"Z" | b"z") => true,
-        Some(o) if o.len() == 6 && matches!(o[0], b'+' | b'-') && o[3] == b':' => {
-            digits(i + 1..i + 3)
-                && digits(i + 4..i + 6)
-                && o[1..3] <= b"23"[..]
-                && o[4..6] <= b"59"[..]
-        }
-        _ => false,
-    }
 }
 
 /// `dt` with `offset`, as RFC 3339: only what RFC 3339 can write, and
