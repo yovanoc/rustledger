@@ -172,6 +172,33 @@ secondary_date_column = "Value Date"
 The value is stored as a typed `date` metadatum, so it round-trips through the
 ledger and is queryable in BQL via `meta("value_date")`.
 
+### Time of day
+
+A statement row can carry a time as well as a date. The convention for keeping
+it is metadata on the transaction:
+
+- `time` holds an RFC 3339 instant as a string, with the offset the source gave:
+  `time: "2024-01-15T09:31:07+01:00"`. Keep that offset rather than converting
+  to UTC, so the wall-clock time on the statement or receipt survives.
+- `end_time` is optional and takes the same form, for a span.
+- The entry's date is normally the date part of `time`.
+- An entry dated by something else, such as the bank's posting date, is the
+  exception. There `time` can fall on an earlier day than the entry date.
+
+```beancount
+2024-01-15 * "Coffee Shop"
+  time: "2024-01-15T09:31:07+01:00"
+  Assets:Bank:Checking  -4.50 EUR
+  Expenses:Coffee        4.50 EUR
+```
+
+A ledger may already use `time:` for something else, such as `time: "09:31"` or
+free text. That stays legal. Tooling that follows this convention ignores a
+`time` value that is not RFC 3339 and treats it as not set.
+
+This is a convention for how the metadata is written. rledger's importers do not
+yet write `time` or `end_time`, and no lint checks them.
+
 ### Transaction ids
 
 If the bank's CSV has a unique id per transaction (Monzo's `Transaction ID`,
@@ -460,7 +487,7 @@ messages are not stable, so match on the code.
 | `INVALID_AMOUNT` | Rejected: the amount, debit or credit does not parse (OFX: `TRNAMT`) |
 | `INVALID_CURRENCY` | Rejected: the `currency_column` cell is not a commodity |
 | `NO_CURRENCY` | Rejected: the currency cell is blank and the importer sets no `currency` |
-| `COLUMN_UNREADABLE` | Rejected: a configured column is not in the header, or past the row's last cell |
+| `COLUMN_UNREADABLE` | Rejected: a configured column is past the row's last cell (a headerless file). A required column (date, amount, debit, credit, currency) that the header lacks fails the whole file instead, naming the setting |
 | `BLANK_DATE` | Skipped: the date cell is blank (a footer, a total, a separator; also where a wrong `date_column` shows) |
 | `ZERO_AMOUNT` | Skipped: the amount is zero (`--include-zero-amounts` keeps such rows) |
 | `PENDING` | Skipped: the source marks the transaction pending (bank feeds) |
